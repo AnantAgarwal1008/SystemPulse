@@ -11,7 +11,6 @@ const incidentSchema = new mongoose.Schema({
   duration: { type: Number, min: 0 }
 }, { timestamps: true });
 
-incidentSchema.index({ serviceId: 1, status: 1 });
 incidentSchema.index(
   { serviceId: 1, status: 1 },
   { unique: true, partialFilterExpression: { status: 'OPEN' } }

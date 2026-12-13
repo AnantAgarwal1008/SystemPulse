@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { Loading, EmptyState, ErrorState } from '../components/common/UI';
@@ -8,15 +8,34 @@ export default function RunbooksPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  async function load() {
-    setLoading(true);
-    try { setRunbooks((await api.get('/runbooks')).data.data); } catch (reason) { setError(String(reason)); } finally { setLoading(false); }
-  }
-  useEffect(() => { load(); }, []);
+  const fetchRunbooks = useCallback(async () => (await api.get('/runbooks')).data.data, []);
+  const load = useCallback(async () => {
+    try {
+      setRunbooks(await fetchRunbooks());
+      setError('');
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchRunbooks]);
+  useEffect(() => {
+    let active = true;
+    fetchRunbooks()
+      .then((data) => {
+        if (active) {
+          setRunbooks(data);
+          setError('');
+        }
+      })
+      .catch((reason) => { if (active) setError(String(reason)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [fetchRunbooks]);
 
   async function remove(id) {
     if (!window.confirm('Delete this runbook?')) return;
-    try { await api.delete(`/runbooks/${id}`); load(); } catch (reason) { setError(String(reason)); }
+    try { await api.delete(`/runbooks/${id}`); await load(); } catch (reason) { setError(String(reason)); }
   }
 
   if (loading) return <div className="page"><Loading /></div>;

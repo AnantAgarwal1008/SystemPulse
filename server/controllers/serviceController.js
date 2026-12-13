@@ -2,6 +2,7 @@ const ServiceEndpoint = require('../models/ServiceEndpoint');
 const PingLog = require('../models/PingLog');
 const Incident = require('../models/Incident');
 const Runbook = require('../models/Runbook');
+const mongoose = require('mongoose');
 const asyncHandler = require('../utils/asyncHandler');
 const { validatePublicUrl } = require('../utils/ssrfProtection');
 
@@ -64,9 +65,23 @@ exports.toggle = asyncHandler(async (req, res) => {
 exports.remove = asyncHandler(async (req, res) => {
   const service = await ServiceEndpoint.findById(req.params.id);
   if (!service) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Service not found' } });
-  await PingLog.deleteMany({ serviceId: service._id });
-  await Incident.deleteMany({ serviceId: service._id });
-  await Runbook.deleteMany({ serviceId: service._id });
-  await service.deleteOne();
-  res.json({ success: true, data: { deleted: true } });
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await PingLog.deleteMany({ serviceId: service._id }, { session });
+      await Incident.deleteMany({ serviceId: service._id }, { session });
+      await Runbook.deleteMany({ serviceId: service._id }, { session });
+      const result = await ServiceEndpoint.deleteOne({ _id: service._id }, { session });
+      if (result.deletedCount !== 1) throw new Error('Service record was not deleted within the transaction');
+    });
+    res.json({ success: true, data: { deleted: true } });
+  } catch (error) {
+    console.error('Service deletion transaction failed:', error.message);
+    res.status(500).json({
+      success: false,
+      error: { code: 'SERVICE_DELETE_FAILED', message: 'Service and related records could not be deleted; no changes were committed' }
+    });
+  } finally {
+    await session.endSession();
+  }
 });

@@ -1,21 +1,25 @@
 const Incident = require('../models/Incident');
 
-async function recordFailure(service, status) {
+async function recordFailure(service) {
   service.consecutiveFailures = (service.consecutiveFailures || 0) + 1;
   if (service.consecutiveFailures >= 3) {
     const active = await Incident.findOne({ serviceId: service._id, status: 'OPEN' });
     if (!active) {
-      const severity = status === 'DEGRADED' ? 'MEDIUM' : 'HIGH';
       await Incident.create({
         serviceId: service._id,
         title: `${service.name} is unavailable`,
         description: `${service.name} has failed three consecutive health checks.`,
-        severity,
+        severity: 'HIGH',
         status: 'OPEN',
         startedAt: new Date()
       });
     }
   }
+  await service.save();
+}
+
+async function recordDegraded(service) {
+  service.consecutiveFailures = 0;
   await service.save();
 }
 
@@ -32,4 +36,4 @@ async function recordRecovery(service) {
   }
 }
 
-module.exports = { recordFailure, recordRecovery };
+module.exports = { recordFailure, recordDegraded, recordRecovery };

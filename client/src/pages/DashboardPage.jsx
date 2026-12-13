@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { api } from '../services/api';
@@ -16,23 +16,52 @@ export default function DashboardPage() {
   const [overview, setOverview] = useState(null);
   const [history, setHistory] = useState([]);
   const [range, setRange] = useState('24h');
+  const [selectedServiceId, setSelectedServiceId] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    api.get('/monitoring/overview')
-      .then(({ data }) => setOverview(data.data))
-      .catch((reason) => setError(String(reason)));
-  }, []);
+  const refresh = useCallback(async () => {
+    try {
+      const { data } = await api.get('/monitoring/overview');
+      const nextOverview = data.data;
+      const serviceId = nextOverview.services.some((service) => service._id === selectedServiceId)
+        ? selectedServiceId
+        : nextOverview.services[0]?._id || '';
+      setOverview(nextOverview);
+      setSelectedServiceId(serviceId);
+      setError('');
 
-  useEffect(() => {
-    if (!overview?.services?.length) return;
-    api.get(`/monitoring/${overview.services[0]._id}/history?range=${range}`)
-      .then(({ data }) => setHistory(data.data.map((item) => ({
+      if (!serviceId) {
+        setHistory([]);
+        return;
+      }
+      const historyResponse = await api.get(`/monitoring/${serviceId}/history?range=${range}`);
+      setHistory(historyResponse.data.data.map((item) => ({
         time: new Date(item.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         responseTime: item.responseTime
-      }))))
-      .catch((reason) => setError(String(reason)));
-  }, [overview, range]);
+      })));
+    } catch (reason) {
+      setError(String(reason));
+    }
+  }, [range, selectedServiceId]);
+
+  useEffect(() => {
+    const initialRefresh = window.setTimeout(() => void refresh(), 0);
+    const timer = window.setInterval(() => void refresh(), 30000);
+    return () => {
+      window.clearTimeout(initialRefresh);
+      window.clearInterval(timer);
+    };
+  }, [refresh]);
+
+  async function manualRefresh() {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   if (error) return <div className="page"><ErrorState message={error} /></div>;
   if (!overview) return <div className="page"><Loading /></div>;
@@ -40,7 +69,7 @@ export default function DashboardPage() {
 
   return (
     <div className="page">
-      <header className="page-header"><div><p className="eyebrow">Operations overview</p><h1>Dashboard</h1></div></header>
+      <header className="page-header"><div><p className="eyebrow">Operations overview</p><h1>Dashboard</h1></div><button className="button secondary" onClick={manualRefresh} disabled={refreshing}>{refreshing ? 'Refreshing...' : 'Refresh'}</button></header>
       <section className="metric-grid">
         <article><span>Total services</span><strong>{s.totalServices}</strong></article>
         <article><span>Healthy</span><strong className="text-up">{s.healthyServices}</strong></article>
@@ -53,16 +82,23 @@ export default function DashboardPage() {
       <section className="card chart-card">
         <div className="card-header">
           <div><p className="eyebrow">Latency</p><h2>Response-time history</h2></div>
-          <select value={range} onChange={(event) => setRange(event.target.value)}>
+          <div className="actions">
+            <select aria-label="Service for response-time history" value={selectedServiceId} onChange={(event) => setSelectedServiceId(event.target.value)} disabled={!overview.services.length}>
+              {overview.services.length
+                ? overview.services.map((service) => <option key={service._id} value={service._id}>{service.name}</option>)
+                : <option value="">No services</option>}
+            </select>
+            <select aria-label="History range" value={range} onChange={(event) => setRange(event.target.value)}>
             <option value="1h">Last hour</option><option value="24h">24 hours</option><option value="7d">7 days</option><option value="30d">30 days</option>
-          </select>
+            </select>
+          </div>
         </div>
         <div className="chart">
           {history.length ? (
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={history}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="time" /><YAxis /><Tooltip /><Line type="monotone" dataKey="responseTime" stroke="#8b5cf6" strokeWidth={2} dot={false} /></LineChart>
             </ResponsiveContainer>
-          ) : <div className="empty-chart">No latency samples for this range</div>}
+          ) : <div className="empty-chart">{overview.services.length ? 'No latency samples for this range' : 'Register a service to see response-time history'}</div>}
         </div>
       </section>
 

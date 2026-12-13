@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { StatusBadge, Loading, EmptyState, ErrorState } from '../components/common/UI';
@@ -8,21 +8,40 @@ export default function ServicesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  async function load() {
-    setLoading(true);
-    try { setServices((await api.get('/services')).data.data); } catch (reason) { setError(String(reason)); }
+  const fetchServices = useCallback(async () => (await api.get('/services')).data.data, []);
+  const load = useCallback(async () => {
+    try {
+      setServices(await fetchServices());
+      setError('');
+    } catch (reason) { setError(String(reason)); }
     finally { setLoading(false); }
-  }
-  useEffect(() => { load(); }, []);
+  }, [fetchServices]);
+  useEffect(() => {
+    let active = true;
+    fetchServices()
+      .then((data) => {
+        if (active) {
+          setServices(data);
+          setError('');
+        }
+      })
+      .catch((reason) => { if (active) setError(String(reason)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [fetchServices]);
 
   async function toggle(id) {
-    await api.patch(`/services/${id}/toggle`);
-    load();
+    try {
+      await api.patch(`/services/${id}/toggle`);
+      await load();
+    } catch (reason) {
+      setError(String(reason));
+    }
   }
 
   async function remove(id) {
     if (!window.confirm('Delete this service and all associated monitoring data?')) return;
-    try { await api.delete(`/services/${id}`); load(); } catch (reason) { setError(String(reason)); }
+    try { await api.delete(`/services/${id}`); await load(); } catch (reason) { setError(String(reason)); }
   }
 
   if (loading) return <div className="page"><Loading /></div>;

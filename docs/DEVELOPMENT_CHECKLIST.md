@@ -1,81 +1,31 @@
-# SystemPulse Development Checklist
+# SystemPulse development checklist
 
-## Planning
+## Application features
 
-- [x] Review this repository analysis
-- [x] Approve architecture and folder structure
-- [x] Approve MongoDB schemas
-- [x] Approve API contracts
-- [x] Approve monitoring and incident workflow
-- [x] Approve the eight implementation phases
+- [x] Service endpoint CRUD, monitoring toggle, and manual checks
+- [x] Scheduled health checks, bounded concurrency, request timeouts, and history
+- [x] UP / DEGRADED / DOWN status classification
+- [x] Incident creation after three consecutive DOWN checks and duplicate-open prevention
+- [x] Incident recovery only on UP; DEGRADED leaves an open incident unresolved
+- [x] Service-associated runbook CRUD and validated nonempty troubleshooting steps
+- [x] Dashboard statistics from MongoDB records, selectable history, and refresh controls
+- [x] Transactional deletion of a service and its related records
+- [x] SSRF URL/DNS screening, IPv4-mapped IPv6 private-address rejection, pinned outbound lookup
+- [x] Authentication and tenancy documented as intentionally out of scope for local evaluation
 
-## Phase 1: Repository and scaffolding
+## Verification
 
-- [x] Initialise React client
-- [x] Initialise Express server
-- [x] Add environment examples
-- [x] Add database and central error configuration
-- [ ] Verify local startup with MongoDB credentials
-- [x] Preserve existing Git remote and `.gitignore`
+- [x] Backend unit/API and SSRF tests pass locally
+- [x] Frontend lint passes without warnings
+- [ ] MongoDB integration suite passes against the dedicated `systempulse_test` replica-set database
+- [x] Production frontend build passes
+- [ ] Re-run the Atlas integration suite after setting local `TEST_MONGODB_URI`
 
-## Phase 2: Data and service management
+The database integration suite is deliberately skipped when `TEST_MONGODB_URI` is unset. When configured, it validates that the URI database is exactly `systempulse_test` and clears only the four application collections before/after use. Never point it at the application database or commit the URI.
 
-- [x] Implement Mongoose models
-- [ ] Connect MongoDB Atlas
-- [x] Implement service CRUD
-- [x] Implement enable/disable toggle
-- [x] Validate URLs, intervals, thresholds, and duplicate names
+The user reported manually checking Atlas connectivity and service CRUD, health checks, runbooks, and incident creation/recovery end-to-end. Those manual checks are attributed to the user; Code0 has not independently connected to their Atlas instance.
 
-## Phase 3: Health monitoring
+## Code0 activity log
 
-- [x] Implement Axios health checks
-- [x] Measure latency and HTTP status
-- [x] Implement UP/DEGRADED/DOWN classification
-- [x] Add timeout/network error handling
-- [x] Add cron scheduling and overlap prevention
-- [x] Add bounded concurrency and PingLog retention
-
-## Phase 4: Incident management
-
-- [x] Implement consecutive failure counter
-- [x] Create incident after three failures
-- [x] Prevent duplicate active incidents
-- [x] Resolve incidents on recovery
-- [x] Persist resolution time and duration
-- [x] Implement incident APIs
-
-## Phase 5: Dashboard and analytics
-
-- [x] Build dark responsive layout
-- [x] Build dashboard summary cards
-- [x] Build service overview
-- [x] Build Recharts latency history
-- [x] Add time-range filters
-- [x] Build service pages and forms
-
-## Phase 6: Runbooks and incident details
-
-- [x] Implement runbook CRUD
-- [x] Implement ordered troubleshooting steps
-- [x] Build runbook editor
-- [x] Build incident details
-- [x] Show relevant runbooks and monitoring history
-
-## Phase 7: Testing and security
-
-- [ ] Test service CRUD and manual checks against MongoDB
-- [ ] Test healthy, slow, and failing endpoints against live server
-- [ ] Test incident creation and resolution
-- [ ] Test runbook CRUD
-- [x] Test invalid inputs and SSRF protections
-- [ ] Test rate limiting and CORS
-- [ ] Fix integration failures
-
-## Phase 8: Documentation and release
-
-- [ ] Complete README
-- [ ] Document architecture, schemas, and APIs
-- [ ] Add installation and environment instructions
-- [ ] Add screenshots or demo evidence
-- [ ] Document testing and known limitations
-- [ ] Review staged diff and commit meaningful phases
+1. **Repository baseline analysis — completed.** Code0 traced the local project structure, API, models, monitor, incident/runbook behavior, frontend integration, and tests. The developer independently verified the reported Atlas end-to-end flows.
+2. **Backend hardening and frontend polish — implementation and local verification completed.** Code0 tightened runbook validation, DNS pinning and private IPv4-mapped IPv6 checks, incident recovery rules, service deletion transactions, dashboard refresh/selection, and effect warning fixes. Added database integration tests for CRUD, runbooks, incident transitions, and transactional deletion. The final `npm test` run passed 15 runnable tests; 5 database-backed cases were skipped because `TEST_MONGODB_URI` is unset. `npm --prefix client run lint` passed without warnings, and `npm run build` succeeded. The user must configure a dedicated `systempulse_test` replica-set URI to execute the skipped cases.

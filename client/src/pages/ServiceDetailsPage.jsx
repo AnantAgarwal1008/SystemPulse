@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { api } from '../services/api';
@@ -10,17 +10,44 @@ export default function ServiceDetailsPage() {
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
 
-  async function load() {
+  const fetchDetails = useCallback(async () => {
+    const [{ data: serviceResult }, { data: historyResult }] = await Promise.all([
+      api.get(`/services/${id}`),
+      api.get(`/monitoring/${id}/history?range=24h`)
+    ]);
+    return {
+      service: serviceResult.data,
+      history: historyResult.data.map((item) => ({
+        time: new Date(item.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        responseTime: item.responseTime
+      }))
+    };
+  }, [id]);
+
+  const load = useCallback(async () => {
     try {
-      const [{ data: serviceResult }, { data: historyResult }] = await Promise.all([api.get(`/services/${id}`), api.get(`/monitoring/${id}/history?range=24h`)]);
-      setService(serviceResult.data);
-      setHistory(historyResult.data.map((item) => ({ time: new Date(item.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), responseTime: item.responseTime })));
+      const { service: currentService, history: currentHistory } = await fetchDetails();
+      setService(currentService);
+      setHistory(currentHistory);
+      setError('');
     } catch (reason) { setError(String(reason)); }
-  }
-  useEffect(() => { load(); }, [id]);
+  }, [fetchDetails]);
+  useEffect(() => {
+    let active = true;
+    fetchDetails()
+      .then(({ service: currentService, history: currentHistory }) => {
+        if (active) {
+          setService(currentService);
+          setHistory(currentHistory);
+          setError('');
+        }
+      })
+      .catch((reason) => { if (active) setError(String(reason)); });
+    return () => { active = false; };
+  }, [fetchDetails]);
 
   async function check() {
-    try { await api.post(`/monitoring/${id}/check`); load(); } catch (reason) { setError(String(reason)); }
+    try { await api.post(`/monitoring/${id}/check`); await load(); } catch (reason) { setError(String(reason)); }
   }
 
   if (error) return <div className="page"><ErrorState message={error} /></div>;
