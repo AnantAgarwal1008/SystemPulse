@@ -93,15 +93,31 @@ The client runs at http://localhost:5173; the API listens on port 5000 by defaul
 
 ## AI development experience (Code0)
 
+I used **Code0** directly inside VS Code as an AI coding assistant throughout development to review the project, catch security and data-handling edge cases, polish the dashboard, and build automated tests.
 
-I used Code0 inside VS Code to audit the repository against the assessment requirements, harden security and database operations, clean up frontend warnings, and add automated tests.
-### Specific tasks completed with Code0
-Repository Baseline Audit: Inspected the local source tree against project requirements and verified test, lint, and build baselines.
+### Specific development activities with Code0
 
-SSRF & DNS Pinning Hardening: Added pinned outbound DNS socket lookup and IPv4-mapped private IPv6 address blocking in ssrfProtection.js and healthCheckService.js.
+1. **Project Review & Finding Missing Edge Cases**
+   * **How Code0 helped:** Reviewed the entire frontend and backend codebase against the project requirements and pointed out where user inputs needed stricter checks, along with minor React lint warnings.
+   * **What I independently verified:** Tested adding, editing, and checking services directly in the browser against my live MongoDB Atlas database to confirm everything worked end-to-end.
+   * **Final outcome:** Created a clear action plan and cleaned up all frontend warnings before making deeper improvements.
 
-Runbook Input Validation: Tightened runbookController.js and Runbook.js to verify referenced service existence and reject empty or malformed step objects.
+2. **Blocking Unsafe URLs (SSRF Protection)**
+   * **How Code0 helped:** Updated the URL validation and health-check logic so the server blocks local/private network addresses (like `localhost` or internal IPs), ignores automatic redirects, and connects only to verified public IP addresses.
+   * **What I independently verified:** Tried adding `http://localhost:5000/demo/failing` in the UI with loopback mode disabled to confirm it was blocked, and tested real public websites like GitHub and Wikipedia to ensure normal checks still succeeded.
+   * **Final outcome:** Prevented users from accidentally or maliciously pinging internal local addresses while keeping public website checks fast and reliable.
 
-Incident State & Transactional Service Deletion: Refined incidentService.js so DEGRADED checks do not close open incidents prematurely, and wrapped service deletion across all four collections in a MongoDB ACID transaction in serviceController.js.
+3. **Runbook Validation & Preventing Broken Links**
+   * **How Code0 helped:** Added checks in the backend so a troubleshooting runbook can only be saved if it points to an existing service and includes valid, non-empty recovery steps.
+   * **What I independently verified:** Tested creating and editing runbooks through the UI and API with missing fields or invalid service IDs to make sure helpful error messages appeared instead of saving broken data.
+   * **Final outcome:** Ensured every runbook stays properly connected to a real service with clear, readable steps.
 
-Dashboard UI Updates & Integration Tests: Added the service selector dropdown and 30-second auto-refresh on DashboardPage.jsx, removed all frontend ESLint warnings, and added MongoDB integration tests in server/tests/databaseIntegration.test.js (20/20 tests passing).
+4. **Accurate Incident Tracking & Clean Service Deletion**
+   * **How Code0 helped:** Refined the alert rules so a slow (`DEGRADED`) response does not falsely close an active outage—only a healthy (`UP`) response resolves it. Also grouped service deletion into a single database transaction so deleting a service removes all its ping logs, incidents, and runbooks together.
+   * **What I independently verified:** Simulated failing, slow, and healthy endpoints in the app, then checked my MongoDB Atlas collections (`serviceendpoints`, `pinglogs`, `incidents`, `runbooks`) to verify that no duplicate incidents were created and no leftover records remained after deleting a service.
+   * **Final outcome:** Reliable alert lifecycles without duplicate incidents and clean, complete data cleanup whenever a service is removed.
+
+5. **Dashboard Usability Upgrades & Automated Testing**
+   * **How Code0 helped:** Added a service dropdown selector and 30-second auto-refresh to the main dashboard chart, and helped write an automated test suite (`server/tests/databaseIntegration.test.js`) covering service CRUD, incident lifecycles, and database rollbacks.
+   * **What I independently verified:** Connected a separate `systempulse_test` database and ran `npm test` and `npm run build` in my terminal.
+   * **Final outcome:** All 20/20 automated unit and database tests pass, and the frontend builds cleanly for production.
